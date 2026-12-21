@@ -62,7 +62,8 @@ bool IsConditionPassed(TranslatorVisitor& v, IR::Cond cond) {
 
     // non-AL cond
 
-    if (!v.ir.block.empty()) {
+    const bool only_entry_prelude = v.ir.block.Location() == v.ir.current_location && v.ir.block.CycleCount() == 0;
+    if (!v.ir.block.empty() && !only_entry_prelude) {
         // We've already emitted instructions. Quit for now, we'll make a new block here later.
         v.cond_state = ConditionalState::Break;
         v.ir.SetTerm(IR::Term::LinkBlockFast{v.ir.current_location});
