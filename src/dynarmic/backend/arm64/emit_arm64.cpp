@@ -81,7 +81,9 @@ void EmitIR<IR::Opcode::CallHostFunction>(oaknut::CodeGenerator& code, EmitConte
     code.LDR(Xpage, Xpagetable, Xscratch0, LSL, 3);
     code.CBZ(Xpage, *slow);
     if (inline_guard->write) {
-        code.TBNZ(Xpage, 0, *slow);
+        // Not TBNZ: the deferred slow path can be more than 32 KiB away.
+        code.TST(Xpage, 1);
+        code.B(NE, *slow);
         if (ctx.conf.state_observe_stores_offset != 0) {
             code.LDRB(Wscratch0, Xstate, ctx.conf.state_observe_stores_offset);
             code.CBNZ(Wscratch0, *slow);
