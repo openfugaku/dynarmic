@@ -466,6 +466,16 @@ public:
 
         return fmt::format("pld{} [{}, {}{}{}]", w, n, sign, m, ShiftStr(shift, imm5));
     }
+    std::string arm_PLI_imm(bool add, Reg n, Imm<12> imm12) {
+        const char sign = add ? '+' : '-';
+
+        return fmt::format("pli [{}, #{}{:x}]", n, sign, imm12.ZeroExtend());
+    }
+    std::string arm_PLI_reg(bool add, Reg n, Imm<5> imm5, ShiftType shift, Reg m) {
+        const char sign = add ? '+' : '-';
+
+        return fmt::format("pli [{}, {}{}{}]", n, sign, m, ShiftStr(shift, imm5));
+    }
     std::string arm_SEV() {
         return "sev";
     }

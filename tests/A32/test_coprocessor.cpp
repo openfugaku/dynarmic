@@ -15,6 +15,7 @@
 using namespace Dynarmic;
 
 struct CP15State {
+    u32 cp15_two = 0;  ///< fictitious register, for MRC2 only
     u32 cp15_thread_uprw = 0;
     u32 cp15_thread_uro = 0;
     u32 cp15_flush_prefetch_buffer = 0;  ///< dummy value
@@ -104,6 +105,10 @@ CallbackOrAccessTwoWords TestCP15::CompileSendTwoWords([[maybe_unused]] bool two
 
 CallbackOrAccessOneWord TestCP15::CompileGetOneWord(bool two, unsigned opc1, CoprocReg CRn, CoprocReg CRm, unsigned opc2) {
     // TODO(merry): Privileged CP15 registers
+
+    if (two && CRn == CoprocReg::C1 && opc1 == 0 && CRm == CoprocReg::C2 && opc2 == 0) {
+        return &state.cp15_two;
+    }
 
     if (!two && CRn == CoprocReg::C13 && opc1 == 0 && CRm == CoprocReg::C0) {
         switch (opc2) {
@@ -225,4 +230,24 @@ TEST_CASE("arm: Test coprocessor (DMB)", "[arm][A32]") {
     jit.Run();
 
     REQUIRE(cp15_state.cp15_data_memory_barrier == 1);
+}
+
+TEST_CASE("arm: Test coprocessor (MRC2)", "[arm][A32]") {
+    ArmTestEnv test_env;
+    CP15State cp15_state;
+    A32::Jit jit{GetUserConfig(&test_env, cp15_state)};
+
+    cp15_state.cp15_two = 0xbeef;
+
+    test_env.code_mem = {
+        0xfe111f12,  // mrc2 p15, 0, r1, c1, c2, 0
+        0xeafffffe,  // b +#0
+    };
+
+    jit.SetCpsr(0x000001d0);  // User-mode
+
+    test_env.ticks_left = 2;
+    jit.Run();
+
+    REQUIRE(jit.Regs()[1] == 0xbeef);
 }

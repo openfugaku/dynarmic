@@ -64,7 +64,16 @@ template<typename V>
 std::optional<std::reference_wrapper<const ArmMatcher<V>>> DecodeArm(u32 instruction) {
     static const auto table = GetArmDecodeTable<V>();
 
-    const auto matches_instruction = [instruction](const auto& matcher) { return matcher.Matches(instruction); };
+    // Condition 0b1111 selects the unconditional instruction space: an encoding
+    // that leaves the condition field open does not extend into it, except for
+    // coprocessor instructions, where the condition marks CDP2, LDC2, MCR2, etc.
+    const bool is_unconditional = (instruction & 0xF0000000) == 0xF0000000;
+    const bool is_coprocessor = (instruction & 0x0E000000) == 0x0C000000 || (instruction & 0x0F000000) == 0x0E000000;
+    const bool must_be_unconditional = is_unconditional && !is_coprocessor;
+    const auto matches_instruction = [&](const auto& matcher) {
+        return matcher.Matches(instruction)
+            && (!must_be_unconditional || (matcher.GetMask() & 0xF0000000) == 0xF0000000);
+    };
 
     const auto& subtable = table[detail::ToFastLookupIndexArm(instruction)];
     auto iter = std::find_if(subtable.begin(), subtable.end(), matches_instruction);

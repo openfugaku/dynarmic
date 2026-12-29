@@ -163,13 +163,12 @@ IR::Block TranslateThumb(LocationDescriptor descriptor, TranslateCallbacks* tcb,
         block.CycleCount() += ticks_for_instruction;
     } while (should_continue && CondCanContinue(visitor.cond_state, visitor.ir) && !single_step);
 
-    if (visitor.cond_state == ConditionalState::Translating || visitor.cond_state == ConditionalState::Trailing || single_step) {
-        if (should_continue) {
-            if (single_step) {
-                visitor.ir.SetTerm(IR::Term::LinkBlock{visitor.ir.current_location});
-            } else {
-                visitor.ir.SetTerm(IR::Term::LinkBlockFast{visitor.ir.current_location});
-            }
+    // A break has already set the terminal, also when single-stepping.
+    if (should_continue && visitor.cond_state != ConditionalState::Break) {
+        if (single_step) {
+            visitor.ir.SetTerm(IR::Term::LinkBlock{visitor.ir.current_location});
+        } else {
+            visitor.ir.SetTerm(IR::Term::LinkBlockFast{visitor.ir.current_location});
         }
     }
 

@@ -3,6 +3,10 @@
  * SPDX-License-Identifier: 0BSD
  */
 
+#include <optional>
+#include <utility>
+#include <vector>
+
 #include <catch2/catch_test_macros.hpp>
 
 #include "./testenv.h"
@@ -431,6 +435,70 @@ TEST_CASE("arm: Test stepping 3", "[arm]") {
 
     REQUIRE(jit.Regs()[15] == 20);
     REQUIRE(jit.Cpsr() == 0x000001d0);
+}
+
+namespace {
+
+struct ExceptionTestEnv final : public ArmTestEnv {
+    std::vector<A32::Exception> exceptions;
+
+    void ExceptionRaised(u32 /*pc*/, A32::Exception exception) override {
+        exceptions.push_back(exception);
+    }
+};
+
+}  // namespace
+
+TEST_CASE("arm: Step unallocated unconditional instructions", "[arm][A32]") {
+    // Condition 0b1111 does not select the conditional encoding of the other bits.
+    for (const u32 instruction : {
+             0xf0000000,  // and
+             0xf0000090,  // mul
+             0xf8900001,  // ldm
+             0xff000000,  // svc
+             0xf7f000f0,  // udf
+         }) {
+        ExceptionTestEnv test_env;
+        A32::Jit jit{GetUserConfig(&test_env)};
+        test_env.code_mem = {instruction, 0xeafffffe};
+        jit.SetCpsr(0x000001d0);  // User-mode
+
+        test_env.ticks_left = 1;
+        jit.Step();
+
+        INFO("instruction " << std::hex << instruction);
+        REQUIRE(test_env.exceptions == std::vector{A32::Exception::UndefinedInstruction});
+        REQUIRE(jit.Regs()[0] == 0);
+    }
+}
+
+TEST_CASE("arm: Preload and memory hints", "[arm][A32]") {
+    for (const bool hook : {false, true}) {
+        for (const auto& [instruction, exception] : std::vector<std::pair<u32, std::optional<A32::Exception>>>{
+                 {0xf5d0f000, A32::Exception::PreloadData},         // pld [r0]
+                 {0xf4d0f000, A32::Exception::PreloadInstruction},  // pli [r0]
+                 {0xf6d0f001, A32::Exception::PreloadInstruction},  // pli [r0, r1]
+                 {0xf4900000, std::nullopt},                        // unallocated hint
+                 {0xf6900001, std::nullopt},                        // unallocated hint
+             }) {
+            ExceptionTestEnv test_env;
+            A32::UserConfig user_config = GetUserConfig(&test_env);
+            user_config.hook_hint_instructions = hook;
+            A32::Jit jit{user_config};
+            test_env.code_mem = {instruction, 0xeafffffe};
+            jit.SetCpsr(0x000001d0);  // User-mode
+
+            test_env.ticks_left = 1;
+            jit.Step();
+
+            INFO("instruction " << std::hex << instruction << " hook " << hook);
+            REQUIRE(test_env.exceptions.size() == (hook && exception ? 1 : 0));
+            if (hook && exception) {
+                REQUIRE(test_env.exceptions[0] == *exception);
+            }
+            REQUIRE(jit.Regs()[15] == 4);
+        }
+    }
 }
 
 TEST_CASE("arm: PackedAbsDiffSumS8", "[arm][A32]") {

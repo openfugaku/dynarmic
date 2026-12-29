@@ -12,7 +12,6 @@
 
 #include "dynarmic/frontend/A32/a32_ir_emitter.h"
 #include "dynarmic/frontend/A32/translate/impl/a32_translate_impl.h"
-#include "dynarmic/interface/A32/config.h"
 #include "dynarmic/ir/cond.h"
 
 namespace Dynarmic::A32 {
@@ -32,10 +31,9 @@ bool IsConditionPassed(TranslatorVisitor& v, IR::Cond cond) {
                "This should never happen. We requested a break but that wasn't honored.");
 
     if (cond == IR::Cond::NV) {
-        // NV conditional is obsolete
-        v.cond_state = ConditionalState::Break;
-        v.RaiseException(Exception::UnpredictableInstruction);
-        return false;
+        // Only ITSTATE can hold this condition, as the decoders keep ARM words
+        // with it out of the conditional encodings. ConditionPassed() is true.
+        cond = IR::Cond::AL;
     }
 
     if (v.cond_state == ConditionalState::Translating) {
