@@ -526,6 +526,7 @@ void A64AddressSpace::EmitPrelude() {
 
         code.LDR(X0, l_this);
         code.MOV(X1, Xstate);
+        code.ADD(X2, SP, 0);
         code.LDR(Xscratch0, l_addr);
         code.BLR(Xscratch0);
         if (conf.hook_system_instructions && conf.enable_cycle_counting && !conf.fastmem_pointer) {
@@ -533,13 +534,16 @@ void A64AddressSpace::EmitPrelude() {
         }
         code.BR(X0);
 
-        const auto fn = [](A64AddressSpace& self, A64JitState& context) -> CodePtr {
+        const auto fn = [](A64AddressSpace& self, A64JitState& context, StackLayout& frame) -> CodePtr {
             const auto location = context.GetLocationDescriptor();
             if (context.local_only) {
                 const auto* block = self.FindLocalBlock(location);
                 return block ? block->entry_point : nullptr;
             }
-            return self.GetOrEmit(location);
+            const auto clears = self.cache_clears;
+            const auto entry = self.GetOrEmit(location);
+            self.ForgetReturnTargetsAfterClear(clears, frame);
+            return entry;
         };
 
         code.align(8);

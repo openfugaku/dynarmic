@@ -517,12 +517,16 @@ void A32AddressSpace::EmitPrelude() {
 
         code.LDR(X0, l_this);
         code.MOV(X1, Xstate);
+        code.ADD(X2, SP, 0);
         code.LDR(Xscratch0, l_addr);
         code.BLR(Xscratch0);
         code.BR(X0);
 
-        const auto fn = [](A32AddressSpace& self, A32JitState& context) -> CodePtr {
-            return self.LookupForDispatch(context.GetLocationDescriptor());
+        const auto fn = [](A32AddressSpace& self, A32JitState& context, StackLayout& frame) -> CodePtr {
+            const auto clears = self.cache_clears;
+            const auto entry = self.LookupForDispatch(context.GetLocationDescriptor());
+            self.ForgetReturnTargetsAfterClear(clears, frame);
+            return entry;
         };
 
         code.align(8);

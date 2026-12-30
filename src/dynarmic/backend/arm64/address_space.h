@@ -16,6 +16,7 @@
 
 #include "dynarmic/backend/arm64/emit_arm64.h"
 #include "dynarmic/backend/arm64/fastmem.h"
+#include "dynarmic/backend/arm64/stack_layout.h"
 #include "dynarmic/interface/halt_reason.h"
 #include "dynarmic/ir/basic_block.h"
 #include "dynarmic/ir/location_descriptor.h"
@@ -80,6 +81,20 @@ protected:
     }
 
     size_t GetRemainingSize();
+
+    // The return stack of a run in progress holds entry points of translated
+    // blocks. After the dispatcher's lookup has cleared the cache they point
+    // into code that is being overwritten, so every entry is sent to the
+    // dispatcher, as at run entry. Call with the lookup's count of clears
+    // taken before it and the stack frame of the run.
+    void ForgetReturnTargetsAfterClear(u64 clears_before, StackLayout& frame) const {
+        if (cache_clears == clears_before) {
+            return;
+        }
+        for (auto& entry : frame.rsb) {
+            entry.code_ptr = reinterpret_cast<u64>(prelude_info.return_to_dispatcher);
+        }
+    }
     CodePtr Emit(IR::Block ir_block);
     void Link(const EmittedBlockInfo& block);
     void LinkBlockLinks(const CodePtr entry_point, const CodePtr target_ptr, const std::vector<BlockRelocation>& block_relocations_list);
@@ -88,6 +103,7 @@ protected:
     FakeCall FastmemCallback(u64 host_pc);
 
     const size_t code_cache_size;
+    u64 cache_clears = 0;
     oaknut::CodeBlock mem;
     oaknut::CodeGenerator code;
 

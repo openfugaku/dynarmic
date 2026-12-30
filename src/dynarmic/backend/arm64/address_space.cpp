@@ -88,6 +88,7 @@ void AddressSpace::InvalidateBasicBlocks(const tsl::robin_set<IR::LocationDescri
 }
 
 void AddressSpace::ClearCache() {
+    ++cache_clears;
     block_entries.clear();
     reverse_block_entries.clear();
     block_infos.clear();
