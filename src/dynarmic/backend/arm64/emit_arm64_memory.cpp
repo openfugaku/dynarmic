@@ -334,7 +334,10 @@ std::pair<oaknut::XReg, oaknut::XReg> InlinePageTableEmitVAddrLookup(oaknut::Cod
 
     if (write && ctx.conf.code_watch_pages != 0 && bitsize <= 64) {
         const auto watched = GenSharedLabel(), direct = GenSharedLabel();
-        code.TBNZ(Xscratch0, 0, *watched);
+        // Deferred code follows the whole block, which can be longer than the
+        // +-32 KiB a TBNZ reaches. B.cond reaches +-1 MiB.
+        code.TST(Xscratch0, 1);
+        code.B(NE, *watched);
         code.l(*direct);
         ctx.deferred_emits.emplace_back([&code, address = Xaddr, table = ctx.conf.code_watch_pages,
                                         watched, direct, fallback] {
@@ -362,7 +365,9 @@ std::pair<oaknut::XReg, oaknut::XReg> InlinePageTableEmitVAddrLookup(oaknut::Cod
             code.B(*direct);
         });
     } else if (write && (ctx.conf.page_table_pointer_mask_bits == 1 || ctx.conf.code_watch_pages != 0)) {
-        code.TBNZ(Xscratch0, 0, *fallback);
+        // Not TBNZ: the deferred fallback can be more than 32 KiB away.
+        code.TST(Xscratch0, 1);
+        code.B(NE, *fallback);
     }
 
     // A one-bit store tag has already branched to the fallback above.
